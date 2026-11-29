@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Bhasha: speak in your language and be understood. Voice only.">
+  <title>Bhasha: just speak</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-state="idle">
+
+  <!-- Full-screen background: your Spline scene (set the link in js/app.js) or a glowing orb. -->
+  <div class="stage" id="stage" aria-hidden="true"><div class="orb"></div></div>
+  <div class="scrim" aria-hidden="true"></div>
+
+  <div class="shell">
+    <header class="bar">
+      <div class="brand">
+        <span class="brand-name">Bhasha</span>
+        <span class="brand-sub">भाषा</span>
+      </div>
+      <div class="langs">
+        <select id="fromLang" aria-label="I speak"></select>
+        <button id="swapBtn" class="swap" type="button" aria-label="Swap languages">⇄</button>
+        <select id="toLang" aria-label="They hear"></select>
+      </div>
+    </header>
+
+    <div id="emergency" class="emergency" role="alert" hidden>
+      <strong>This may be an emergency.</strong> Call 112 (India) or go to the nearest hospital now.
+    </div>
+
+    <main class="captions" aria-live="polite">
+      <p class="cap-label">You said</p>
+      <p id="heard" class="cap-heard empty">Tap the mic and speak</p>
+      <p class="cap-label">They hear</p>
+      <p id="said" class="cap-said empty">The translation appears here and is spoken aloud</p>
+    </main>
+
+    <p id="notice" class="notice" hidden></p>
+
+    <footer class="dock">
+      <button id="historyBtn" class="pill" type="button">Conversation (0)</button>
+
+      <div class="mic-wrap">
+        <button id="micBtn" class="mic" type="button" aria-pressed="false" aria-label="Tap to speak">
+          <svg viewBox="0 0 24 24" width="42" height="42" aria-hidden="true">
+            <path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm6-4a1 1 0 1 1 2 0 8 8 0 0 1-7 7.93V21h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2.07A8 8 0 0 1 4 11a1 1 0 1 1 2 0 6 6 0 0 0 12 0z" fill="currentColor"/>
+          </svg>
+        </button>
+        <p id="micStatus" class="status" aria-live="polite">Tap the mic and speak</p>
+      </div>
+
+      <span class="dock-space" aria-hidden="true"></span>
+    </footer>
+  </div>
+
+  <aside id="drawer" class="drawer" aria-label="Conversation so far" hidden>
+    <div class="drawer-head">
+      <h2>Conversation</h2>
+      <div>
+        <button id="clearBtn" class="link-btn" type="button">Clear</button>
+        <button id="closeBtn" class="link-btn" type="button">Close</button>
+      </div>
+    </div>
+    <ul id="historyList" class="history-list"></ul>
+    <p class="foot">Bhasha helps people understand each other. It is not medical advice.</p>
+  </aside>
+
+  <script src="js/api.js"></script>
+  <script src="js/recorder.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
