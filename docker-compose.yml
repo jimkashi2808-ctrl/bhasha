@@ -9,4 +9,10 @@ services:
       - PORT=3000
       # Optional. Empty means "use the free translator".
       - GOOGLE_TRANSLATE_API_KEY=${GOOGLE_TRANSLATE_API_KEY:-}
+      - DEMO_DOCTOR_PIN=${DEMO_DOCTOR_PIN:-1234}
+    volumes:
+      - bhasha-data:/app/backend/data
     restart: unless-stopped
+
+volumes:
+  bhasha-data:

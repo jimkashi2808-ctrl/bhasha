@@ -1,325 +1,186 @@
-// Bhasha: voice-only interpreter.
-// Flow: tap mic -> speak -> text appears -> translated -> spoken aloud.
+// Bhasha: pages, sidebar, login, settings and the Speak page.
 
-// ---- Your Spline 3D scene ----
-// Paste your public Spline scene link between the quotes, e.g.
-// "https://prod.spline.design/xxxxxxxx/scene.splinecode"
-// Leave it empty to show the built-in glowing orb instead.
+// Paste your Spline link (my.spline.design/...) between the quotes.
 const SPLINE_SCENE_URL = "";
 
-// Used only if the server cannot be reached, so the screen is never empty.
-const FALLBACK_LANGUAGES = [
-  { code: "en", name: "English", speech: "en-IN" },
-  { code: "hi", name: "Hindi (हिन्दी)", speech: "hi-IN" },
-  { code: "bn", name: "Bengali (বাংলা)", speech: "bn-IN" },
-  { code: "ta", name: "Tamil (தமிழ்)", speech: "ta-IN" },
-  { code: "te", name: "Telugu (తెలుగు)", speech: "te-IN" },
-  { code: "mr", name: "Marathi (मराठी)", speech: "mr-IN" },
-  { code: "gu", name: "Gujarati (ગુજરાતી)", speech: "gu-IN" },
-  { code: "kn", name: "Kannada (ಕನ್ನಡ)", speech: "kn-IN" },
-  { code: "ml", name: "Malayalam (മലയാളം)", speech: "ml-IN" },
-  { code: "pa", name: "Punjabi (ਪੰਜਾਬੀ)", speech: "pa-IN" },
-];
-
-const PLACEHOLDER_HEARD = "Tap the mic and speak";
-const PLACEHOLDER_SAID = "The translation appears here and is spoken aloud";
-
 const $ = (id) => document.getElementById(id);
-const els = {
-  stage: $("stage"),
-  fromLang: $("fromLang"),
-  toLang: $("toLang"),
-  swapBtn: $("swapBtn"),
-  micBtn: $("micBtn"),
-  micStatus: $("micStatus"),
-  heard: $("heard"),
-  said: $("said"),
-  notice: $("notice"),
-  emergency: $("emergency"),
-  historyBtn: $("historyBtn"),
-  drawer: $("drawer"),
-  closeBtn: $("closeBtn"),
-  clearBtn: $("clearBtn"),
-  historyList: $("historyList"),
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const store = {
+  get(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* ignore */ } },
 };
 
+const App = { lang: store.get("bhasha-lang", "hi"), user: null, languages: [] };
 const listener = new VoiceListener();
-let languages = [];
-let history = [];
-let voiceError = false; // true when the microphone reported a problem
+const PAGES = ["home", "speak", "medicine", "settings"];
+let voiceError = false;
 
-// ---------- Small helpers ----------
-function setState(state, message) {
-  document.body.dataset.state = state; // idle | listening | working
-  els.micBtn.setAttribute("aria-pressed", String(state === "listening"));
-  if (message) els.micStatus.textContent = message;
+const lang = (code) => App.languages.find((l) => l.code === code) || App.languages[0];
+
+// ---------- Speaking text aloud ----------
+App.speak = (text, code) => new Promise((resolve) => {
+  if (!("speechSynthesis" in window)) return resolve(false);
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const speech = lang(code).speech;
+  u.lang = speech;
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang.toLowerCase().startsWith(speech.slice(0, 2)));
+  if (voice) u.voice = voice;
+  u.onend = () => resolve(voices.length === 0 || Boolean(voice));
+  u.onerror = () => resolve(false);
+  speechSynthesis.speak(u);
+});
+
+// ---------- Pages and sidebar ----------
+function route() {
+  const name = location.hash.replace("#/", "") || "home";
+  const page = PAGES.includes(name) ? name : "home";
+  PAGES.forEach((p) => { $("page-" + p).hidden = p !== page; });
+  document.querySelectorAll("#sidebar a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#/" + page));
+  $("sidebar").classList.remove("open");
+  window.scrollTo(0, 0);
+  if (page === "medicine") Med.show();
 }
 
-function showNotice(message, isError = false) {
-  els.notice.textContent = message;
-  els.notice.classList.toggle("error", isError);
-  els.notice.hidden = !message;
+function setUser(token, user) {
+  BhashaAPI.token = token;
+  App.user = user;
+  try { sessionStorage.setItem("bhasha-auth", JSON.stringify({ token, user })); } catch (e) { /* ignore */ }
+  $("who").textContent = user ? `Signed in: ${user.name}` : "Not signed in";
+  $("authBtn").textContent = user ? "Log out" : "Log in";
+  if (!location.hash.includes("medicine")) return;
+  Med.show();
 }
 
-function showEmergency(show) {
-  els.emergency.hidden = !show;
+async function doAuth(kind) {
+  try {
+    const data = await BhashaAPI.call("/auth/" + kind, "POST", { name: $("aName").value, pin: $("aPin").value });
+    $("authDlg").close();
+    $("aPin").value = "";
+    setUser(data.token, data.user);
+  } catch (err) {
+    $("aErr").textContent = err.message;
+  }
+}
+App.openLogin = () => { $("aErr").textContent = ""; $("authDlg").showModal(); };
+
+// ---------- Speak page ----------
+const setText = (node, text, placeholder) => { node.textContent = text || placeholder; node.classList.toggle("muted", !text); };
+function notice(msg) { $("notice").textContent = msg; $("notice").hidden = !msg; }
+function setState(state, msg) {
+  document.body.dataset.state = state;
+  $("micBtn").setAttribute("aria-pressed", String(state === "listening"));
+  if (msg) $("micStatus").textContent = msg;
 }
 
-function findLang(code) {
-  return languages.find((lang) => lang.code === code) || languages[0];
-}
-
-function saveSetting(key, value) {
-  try { localStorage.setItem(key, value); } catch (err) { /* private mode: ignore */ }
-}
-
-function readSetting(key, fallback) {
-  try { return localStorage.getItem(key) || fallback; } catch (err) { return fallback; }
-}
-
-function setCaption(element, text, placeholder) {
-  element.textContent = text || placeholder;
-  element.classList.toggle("empty", !text);
-}
-
-function resetCaptions() {
-  setCaption(els.heard, "", PLACEHOLDER_HEARD);
-  setCaption(els.said, "", PLACEHOLDER_SAID);
-}
-
-// ---------- Spline 3D background ----------
-function loadSpline() {
-  if (!SPLINE_SCENE_URL) return; // keep the fallback orb
-
-  const script = document.createElement("script");
-  script.type = "module";
-  // "@1" always loads the newest version 1 viewer. Use Spline's own snippet if you want an exact version.
-  script.src = "https://unpkg.com/@splinetool/viewer@1/build/spline-viewer.js";
-  document.head.appendChild(script);
-
-  const viewer = document.createElement("spline-viewer");
-  viewer.setAttribute("url", SPLINE_SCENE_URL);
-  els.stage.replaceChildren(viewer);
-}
-
-// ---------- Speaking the translation aloud ----------
-function speak(text, speechLang) {
-  return new Promise((resolve) => {
-    if (!("speechSynthesis" in window)) return resolve(false);
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = speechLang;
-
-    const prefix = speechLang.slice(0, 2).toLowerCase();
-    const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
-    if (voice) utterance.voice = voice;
-
-    // If the device finished loading its voices and has none for this language, tell the person.
-    const missingVoice = voices.length > 0 && !voice;
-    utterance.onend = () => resolve(!missingVoice);
-    utterance.onerror = () => resolve(false);
-    window.speechSynthesis.speak(utterance);
-  });
-}
-
-// ---------- Conversation history ----------
-function renderHistory() {
-  els.historyBtn.textContent = `Conversation (${history.length})`;
-  els.historyList.replaceChildren();
-
-  history.forEach((entry) => {
-    const item = document.createElement("li");
-    item.className = "history-item";
-
-    const original = document.createElement("div");
-    original.className = "orig";
-    original.textContent = `${findLang(entry.from).name}: ${entry.original}`;
-
-    const translated = document.createElement("div");
-    translated.className = "trans";
-    translated.textContent = entry.translation;
-
-    const replay = document.createElement("button");
-    replay.type = "button";
-    replay.className = "replay";
-    replay.textContent = "Play again";
-    replay.addEventListener("click", () => speak(entry.translation, findLang(entry.to).speech));
-
-    item.append(original, translated, replay);
-    els.historyList.appendChild(item);
-  });
-}
-
-function openDrawer(open) {
-  els.drawer.hidden = !open;
-}
-
-// ---------- Main voice flow ----------
 const VOICE_ERRORS = {
-  "not-allowed": "The microphone is blocked. Allow microphone access in your browser, then try again.",
-  "service-not-allowed": "The microphone is blocked. Allow microphone access in your browser, then try again.",
+  "not-allowed": "The microphone is blocked. Allow it in your browser and try again.",
   "no-speech": "I did not hear anything. Tap the mic and try again.",
-  "audio-capture": "No microphone was found. Connect one and try again.",
+  "audio-capture": "No microphone was found.",
   network: "Voice recognition needs an internet connection.",
-  "not-supported": "This browser cannot listen. Open Bhasha in Google Chrome or Microsoft Edge.",
+  "not-supported": "Open Bhasha in Google Chrome or Microsoft Edge to use the microphone.",
 };
-
-function handleVoiceError(code) {
-  if (code === "aborted") return;
-  voiceError = true;
-  setState("idle", VOICE_ERRORS[code] || `The microphone had a problem (${code}). Tap to try again.`);
-}
 
 function startListening() {
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  speechSynthesis.cancel();
   voiceError = false;
-  showEmergency(false);
-  showNotice("");
-  setCaption(els.heard, "", "Listening…");
-  setCaption(els.said, "", PLACEHOLDER_SAID);
+  $("emergency").hidden = true;
+  notice("");
+  setText($("heard"), "", "Listening…");
+  setText($("said"), "", "The translation appears here and is spoken aloud");
   setState("listening", "Listening… speak now");
-
   listener.start({
-    lang: findLang(els.fromLang.value).speech,
-    onInterim: (text) => setCaption(els.heard, text, "Listening…"),
-    onError: handleVoiceError,
-    onEnd: finishListening,
+    lang: lang($("fromLang").value).speech,
+    onInterim: (t) => setText($("heard"), t, "Listening…"),
+    onError: (code) => {
+      if (code === "aborted") return;
+      voiceError = true;
+      setState("idle", VOICE_ERRORS[code] || `Microphone problem (${code}).`);
+    },
+    onEnd: (text) => {
+      if (voiceError) return;
+      if (!text) return setState("idle", "I did not catch that. Tap the mic and try again.");
+      translateAndSpeak(text);
+    },
   });
-}
-
-function finishListening(text) {
-  if (voiceError) return; // the error message is already on screen
-  if (!text) {
-    setCaption(els.heard, "", PLACEHOLDER_HEARD);
-    setState("idle", "I did not catch that. Tap the mic and try again.");
-    return;
-  }
-  translateAndSpeak(text);
 }
 
 async function translateAndSpeak(text) {
-  const from = els.fromLang.value;
-  const to = els.toLang.value;
-
-  setCaption(els.heard, text, "");
+  const from = $("fromLang").value;
+  const to = $("toLang").value;
+  setText($("heard"), text, "");
   setState("working", "Translating…");
-
   try {
     const result = await BhashaAPI.translate(text, from, to);
-    setCaption(els.said, result.translation, "");
-
-    history.unshift({ from, to, original: text, translation: result.translation });
-    renderHistory();
-    if (result.emergency) showEmergency(true);
-
+    setText($("said"), result.translation, "");
+    $("emergency").hidden = !result.emergency;
     setState("working", "Speaking…");
-    const spoke = await speak(result.translation, findLang(to).speech);
-    setState(
-      "idle",
-      spoke ? "Tap the mic to speak again" : "Done. This device has no voice for that language, so read the text above."
-    );
+    const spoke = await App.speak(result.translation, to);
+    setState("idle", spoke ? "Tap the mic to speak again" : "Done. This device has no voice for that language, so read the text.");
   } catch (err) {
-    setCaption(els.said, "", PLACEHOLDER_SAID);
     setState("idle", "Something went wrong. Tap the mic to try again.");
-    showNotice(err.message, true);
+    notice(err.message);
   }
 }
 
-function onMicClick() {
+function onMic() {
   const state = document.body.dataset.state;
   if (state === "listening") listener.stop();
   else if (state === "idle") startListening();
 }
 
 // ---------- Setup ----------
-function fillLanguageMenus() {
-  [els.fromLang, els.toLang].forEach((select) => {
-    select.replaceChildren();
-    languages.forEach((lang) => {
-      const option = document.createElement("option");
-      option.value = lang.code;
-      option.textContent = lang.name;
-      select.appendChild(option);
-    });
+function fillLanguages() {
+  ["fromLang", "toLang", "setLang"].forEach((id) => {
+    $(id).replaceChildren(...App.languages.map((l) => { const o = el("option", "", l.name); o.value = l.code; return o; }));
   });
-  els.fromLang.value = readSetting("bhasha-from", "hi");
-  els.toLang.value = readSetting("bhasha-to", "en");
+  $("fromLang").value = App.lang;
+  $("toLang").value = App.lang === "en" ? "hi" : "en";
+  $("setLang").value = App.lang;
 }
 
-function saveLanguages() {
-  saveSetting("bhasha-from", els.fromLang.value);
-  saveSetting("bhasha-to", els.toLang.value);
-}
-
-function swapLanguages() {
-  const from = els.fromLang.value;
-  els.fromLang.value = els.toLang.value;
-  els.toLang.value = from;
-  saveLanguages();
-}
-
-function bindEvents() {
-  els.micBtn.addEventListener("click", onMicClick);
-  els.swapBtn.addEventListener("click", swapLanguages);
-  els.fromLang.addEventListener("change", saveLanguages);
-  els.toLang.addEventListener("change", saveLanguages);
-
-  els.historyBtn.addEventListener("click", () => openDrawer(true));
-  els.closeBtn.addEventListener("click", () => openDrawer(false));
-  els.clearBtn.addEventListener("click", () => {
-    history = [];
-    renderHistory();
-    showEmergency(false);
-    resetCaptions();
+function bind() {
+  window.addEventListener("hashchange", route);
+  $("menuBtn").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+  $("scrollBtn").addEventListener("click", () => $("options").scrollIntoView({ behavior: "smooth" }));
+  $("micBtn").addEventListener("click", onMic);
+  $("swapBtn").addEventListener("click", () => { const f = $("fromLang").value; $("fromLang").value = $("toLang").value; $("toLang").value = f; });
+  $("setLang").addEventListener("change", () => { App.lang = $("setLang").value; store.set("bhasha-lang", App.lang); $("fromLang").value = App.lang; });
+  $("authBtn").addEventListener("click", () => {
+    if (App.user) { setUser(null, null); Med.show(); } else App.openLogin();
   });
-
-  document.addEventListener("keydown", (event) => {
-    if (event.code === "Escape") openDrawer(false);
-
-    // Space bar works as the mic button (when no menu or button is focused).
-    const tag = (event.target.tagName || "").toLowerCase();
-    if (event.code === "Space" && tag !== "select" && tag !== "button") {
-      event.preventDefault();
-      onMicClick();
-    }
-  });
+  $("loginBtn").addEventListener("click", () => doAuth("login"));
+  $("signupBtn").addEventListener("click", () => doAuth("register"));
+  $("authClose").addEventListener("click", () => $("authDlg").close());
 }
 
 async function init() {
-  loadSpline();
-  bindEvents();
-  resetCaptions();
+  if (SPLINE_SCENE_URL.trim()) $("heroFrame").src = SPLINE_SCENE_URL.trim();
+  bind();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("bhasha-auth") || "null");
+    if (saved) setUser(saved.token, saved.user);
+  } catch (e) { /* ignore */ }
 
-  // Opening index.html by double-click cannot work: the page must come from the server.
   if (location.protocol === "file:") {
-    languages = FALLBACK_LANGUAGES;
-    fillLanguageMenus();
-    showNotice("Open http://localhost:3000 in your browser. Do not open this file directly.", true);
-    els.micBtn.disabled = true;
-    return;
+    notice("Open http://localhost:3000 in your browser. Do not open this file directly.");
   }
-
   try {
     const status = await BhashaAPI.status();
-    languages = status.languages;
-    fillLanguageMenus();
-    // Shows a "key not set" style message from the server when a key is missing.
-    if (!status.keySet) showNotice(status.message);
+    App.languages = status.languages;
+    fillLanguages();
+    if (!status.keySet) notice(status.message);
   } catch (err) {
-    languages = FALLBACK_LANGUAGES;
-    fillLanguageMenus();
-    showNotice("Cannot reach the Bhasha server. Start it (docker compose up --build), then refresh this page.", true);
+    notice(err.message);
   }
-
-  if (!listener.supported) {
-    showNotice(VOICE_ERRORS["not-supported"], true);
-    els.micBtn.disabled = true;
-  }
-
-  // Some browsers load voices late; ask once so they are ready.
-  if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  if (!listener.supported) { $("micBtn").disabled = true; notice(VOICE_ERRORS["not-supported"]); }
+  route();
 }
 
 init();

@@ -2,73 +2,127 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Bhasha: speak in your language and be understood. Voice only.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bhasha: just speak</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-state="idle">
 
-  <!-- Full-screen background: your Spline scene (set the link in js/app.js) or a glowing orb. -->
-  <div class="stage" id="stage" aria-hidden="true"><div class="orb"></div></div>
-  <div class="scrim" aria-hidden="true"></div>
+  <button id="menuBtn" class="menu-btn" type="button" aria-label="Open menu">☰</button>
 
-  <div class="shell">
-    <header class="bar">
-      <div class="brand">
-        <span class="brand-name">Bhasha</span>
-        <span class="brand-sub">भाषा</span>
+  <nav id="sidebar" class="side" aria-label="Main menu">
+    <div class="logo">Bhasha <span>भाषा</span></div>
+    <a href="#/home">Home</a>
+    <a href="#/speak">Speak</a>
+    <a href="#/medicine">Medicine</a>
+    <a href="#/settings">Settings</a>
+    <div class="side-foot">
+      <p id="who">Not signed in</p>
+      <button id="authBtn" class="btn" type="button">Log in</button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <!-- HOME: Spline hero, then the options -->
+    <section id="page-home" class="page">
+      <div class="hero">
+        <iframe id="heroFrame" title="Bhasha 3D hero"></iframe>
+        <button id="scrollBtn" class="scroll" type="button">Scroll down ↓</button>
       </div>
-      <div class="langs">
+      <div id="options" class="options">
+        <h2>What would you like to do?</h2>
+        <div class="grid">
+          <a class="card link" href="#/speak"><h3>Speak</h3><p>Talk in your language and be understood.</p></a>
+          <a class="card link" href="#/medicine"><h3>Medicine</h3><p>Doctor-verified medicine notes with photos.</p></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- SPEAK -->
+    <section id="page-speak" class="page inner" hidden>
+      <h1>Speak</h1>
+      <div class="row">
         <select id="fromLang" aria-label="I speak"></select>
-        <button id="swapBtn" class="swap" type="button" aria-label="Swap languages">⇄</button>
+        <button id="swapBtn" class="btn round" type="button" aria-label="Swap languages">⇄</button>
         <select id="toLang" aria-label="They hear"></select>
       </div>
-    </header>
-
-    <div id="emergency" class="emergency" role="alert" hidden>
-      <strong>This may be an emergency.</strong> Call 112 (India) or go to the nearest hospital now.
-    </div>
-
-    <main class="captions" aria-live="polite">
-      <p class="cap-label">You said</p>
-      <p id="heard" class="cap-heard empty">Tap the mic and speak</p>
-      <p class="cap-label">They hear</p>
-      <p id="said" class="cap-said empty">The translation appears here and is spoken aloud</p>
-    </main>
-
-    <p id="notice" class="notice" hidden></p>
-
-    <footer class="dock">
-      <button id="historyBtn" class="pill" type="button">Conversation (0)</button>
-
-      <div class="mic-wrap">
-        <button id="micBtn" class="mic" type="button" aria-pressed="false" aria-label="Tap to speak">
-          <svg viewBox="0 0 24 24" width="42" height="42" aria-hidden="true">
-            <path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm6-4a1 1 0 1 1 2 0 8 8 0 0 1-7 7.93V21h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2.07A8 8 0 0 1 4 11a1 1 0 1 1 2 0 6 6 0 0 0 12 0z" fill="currentColor"/>
-          </svg>
-        </button>
-        <p id="micStatus" class="status" aria-live="polite">Tap the mic and speak</p>
+      <div id="emergency" class="alert" role="alert" hidden><strong>This may be an emergency.</strong> Call 112 (India) or go to the nearest hospital now.</div>
+      <div class="center">
+        <button id="micBtn" class="mic" type="button" aria-pressed="false" aria-label="Tap to speak">🎙️</button>
+        <p id="micStatus" class="muted" aria-live="polite">Tap the mic and speak</p>
       </div>
+      <div class="card"><h3>You said</h3><p id="heard" class="big muted">Your words appear here</p></div>
+      <div class="card"><h3>They hear</h3><p id="said" class="big blue">The translation appears here and is spoken aloud</p></div>
+      <p id="notice" class="notice" hidden></p>
+    </section>
 
-      <span class="dock-space" aria-hidden="true"></span>
-    </footer>
-  </div>
-
-  <aside id="drawer" class="drawer" aria-label="Conversation so far" hidden>
-    <div class="drawer-head">
-      <h2>Conversation</h2>
-      <div>
-        <button id="clearBtn" class="link-btn" type="button">Clear</button>
-        <button id="closeBtn" class="link-btn" type="button">Close</button>
+    <!-- MEDICINE -->
+    <section id="page-medicine" class="page inner" hidden>
+      <h1>Medicine</h1>
+      <p class="muted">Add medicines with your doctor beside you. When the doctor verifies an entry, it is locked and cannot be changed.</p>
+      <div id="medGate" class="card" hidden><p>Please log in to use this page.</p><button id="gateBtn" class="btn" type="button">Log in</button></div>
+      <div id="medApp" hidden>
+        <form id="medForm" class="card">
+          <h3>Add a medicine</h3>
+          <input id="mName" placeholder="Medicine name" required>
+          <input id="mDose" placeholder="Dose, e.g. 1 tablet">
+          <fieldset><legend>When to take it</legend>
+            <label><input type="checkbox" name="t" value="morning"> Morning</label>
+            <label><input type="checkbox" name="t" value="afternoon"> Afternoon</label>
+            <label><input type="checkbox" name="t" value="evening"> Evening</label>
+            <label><input type="checkbox" name="t" value="night"> Night</label>
+          </fieldset>
+          <select id="mFood" aria-label="Food">
+            <option>after food</option><option>before food</option><option>with food</option><option>any time</option>
+          </select>
+          <input id="mNote" placeholder="Doctor's note (optional)">
+          <label class="muted">Photo of the medicine <input id="mPhoto" type="file" accept="image/*"></label>
+          <button class="btn primary" type="submit">Save medicine</button>
+          <p id="medErr" class="error"></p>
+        </form>
+        <div id="medList" class="grid"></div>
       </div>
-    </div>
-    <ul id="historyList" class="history-list"></ul>
-    <p class="foot">Bhasha helps people understand each other. It is not medical advice.</p>
-  </aside>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="page-settings" class="page inner" hidden>
+      <h1>Settings</h1>
+      <div class="card">
+        <h3>My language</h3>
+        <p class="muted">Used for Speak and for reading out medicine instructions.</p>
+        <select id="setLang" aria-label="My language"></select>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="authDlg">
+    <h3>Log in or sign up</h3>
+    <input id="aName" placeholder="Your name" autocomplete="username">
+    <input id="aPin" placeholder="PIN (4 to 6 digits)" type="password" inputmode="numeric" autocomplete="current-password">
+    <p id="aErr" class="error"></p>
+    <div class="row"><button id="loginBtn" class="btn primary" type="button">Log in</button><button id="signupBtn" class="btn" type="button">Create account</button><button id="authClose" class="btn" type="button">Close</button></div>
+  </dialog>
+
+  <dialog id="verDlg">
+    <h3>Doctor verification</h3>
+    <p class="muted">The doctor enters their own name and PIN. This locks the medicine for good.</p>
+    <input id="dName" placeholder="Doctor name">
+    <input id="dPin" placeholder="Doctor PIN" type="password" inputmode="numeric">
+    <p id="dErr" class="error"></p>
+    <div class="row"><button id="dOk" class="btn primary" type="button">Verify</button><button id="dClose" class="btn" type="button">Cancel</button></div>
+  </dialog>
+
+  <dialog id="medDlg">
+    <img id="medImg" alt="" class="med-img">
+    <h3 id="medTitle"></h3>
+    <p id="medText" class="big"></p>
+    <p id="medTrans" class="big blue"></p>
+    <div class="row"><button id="medPlay" class="btn primary" type="button">Play instructions</button><button id="medClose" class="btn" type="button">Close</button></div>
+  </dialog>
 
   <script src="js/api.js"></script>
   <script src="js/recorder.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/medicine.js"></script>
 </body>
 </html>
