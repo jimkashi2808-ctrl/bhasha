@@ -51,3 +51,6 @@ The idea was first explored in an earlier prototype called MediVaani. All code i
 - Voice recognition needs an internet connection and works best in Chrome or Edge.
 - Not every device has a voice for every Indian language. If none exists, the text is still shown.
 - Bhasha is not medical advice.
+
+## Demo login
+Medicine page: sign up as a patient, then verify a medicine with doctor name 'Dr Demo' and PIN 1234.
